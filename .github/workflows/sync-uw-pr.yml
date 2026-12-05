@@ -1,0 +1,90 @@
+name: Propose personal changes to UW
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: personal-master-to-uw-develop
+  cancel-in-progress: false
+
+jobs:
+  propose:
+    if: github.repository == 'lmengel422/ichthyop' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ secrets.UW_PR_TOKEN }}
+      TARGET_REPO: uw-ssmc/ichthyop
+      TARGET_BASE: develop
+      TARGET_HEAD: sync/lmengel422-master
+    steps:
+      - name: Check UW authentication
+        shell: bash
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo '::error::Add the UW-authorized Actions secret UW_PR_TOKEN to lmengel422/ichthyop. See .github/SYNC_TO_UW.md.'
+            exit 1
+          fi
+
+      - name: Check out the pushed commits
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Update UW review branch and open a pull request
+        shell: bash
+        run: |
+          set -euo pipefail
+          target_url="https://github.com/${TARGET_REPO}.git"
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            fetch --no-tags "$target_url" \
+            "refs/heads/${TARGET_BASE}:refs/remotes/uw/${TARGET_BASE}"
+          base_ref="refs/remotes/uw/${TARGET_BASE}"
+
+          # Separate repositories must still have a common Git ancestor.
+          if ! git merge-base HEAD "$base_ref" > /dev/null; then
+            echo '::error::The personal and UW branches have no common history.'
+            exit 1
+          fi
+          ahead=$(git rev-list --count "${base_ref}..HEAD")
+          if [[ "$ahead" == 0 ]]; then
+            echo 'UW already contains all commits from this personal master revision.'
+            exit 0
+          fi
+
+          # A normal push rejects rewritten or independently edited review branches.
+          # Only this dedicated branch is changed; develop is updated by PR review.
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            push "$target_url" "HEAD:refs/heads/${TARGET_HEAD}"
+
+          pr_url=$(gh api --method GET "repos/${TARGET_REPO}/pulls" \
+            -f state=open -f base="$TARGET_BASE" \
+            -f head="${TARGET_REPO%%/*}:${TARGET_HEAD}" \
+            --jq '.[0].html_url // empty')
+          if [[ -n "$pr_url" ]]; then
+            echo "Updated existing pull request: $pr_url"
+          else
+            body=$(cat <<'BODY'
+          Automatically proposes commits pushed to [lmengel422/ichthyop:master](https://github.com/lmengel422/ichthyop/tree/master) for UW's `develop` branch.
+
+          Further pushes update this pull request while it remains open. Review and merge manually. This automation does not enable auto-merge or modify `develop` directly.
+
+          The first pull request includes any existing commits in personal `master` that UW `develop` does not yet contain.
+
+          Merge with a merge commit to preserve shared history across future synchronizations.
+          BODY
+            )
+            pr_url=$(gh api --method POST "repos/${TARGET_REPO}/pulls" \
+              -f title='Sync personal master into UW develop' \
+              -f head="$TARGET_HEAD" -f base="$TARGET_BASE" \
+              -f body="$body" --jq '.html_url')
+            echo "Opened pull request: $pr_url"
+          fi
+          printf 'UW review: %s\n' "$pr_url" >> "$GITHUB_STEP_SUMMARY"
