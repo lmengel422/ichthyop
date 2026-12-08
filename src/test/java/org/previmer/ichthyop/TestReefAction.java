@@ -73,8 +73,7 @@ public class TestReefAction {
     @BeforeAll
     public void prepareData() throws Exception {
 
-        String configurationFile = this.getClass().getClassLoader().getResource("reef/reef.xml").getPath();
-        File file = new File(configurationFile);
+        File file = new File(this.getClass().getClassLoader().getResource("reef/reef.xml").toURI());
         ParameterManager.getInstance().setConfigurationFile(file);
         action = new ReefOrientationAction();
     }
