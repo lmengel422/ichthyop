@@ -36,12 +36,13 @@ import org.previmer.ichthyop.util.Constant;
  * units: mmol N/m3 for phytoplankton_n or mg chlorophyll/m3 for chlorophyll.
  * No conversion between these food bases is performed.
  *
- * <p>Uses the existing action.growth.phyto XML block, including its
+ * <p>Uses the standard action.growth XML block, including its
  * growth_curve_file, initial_length_mm, growth_multiplier, temperature_field,
  * food_mode (field or none), food_field, food_basis, food_half_saturation,
  * food_exponent, stage_tags, stage_thresholds and optional tracker flags.
  * Relative CSV paths are resolved beside the simulation configuration file.
- * The block key is supplied here so no new action properties file is needed.
+ * The block key is supplied by TabulatedFoodGrowthAction.properties, following
+ * the same resource binding as the other length-growth actions.
  *
  * <p>The temperature table and food response must be calibrated per species.
  * The Pacific oyster starting hypothesis discussed for this action draws on
@@ -53,7 +54,6 @@ import org.previmer.ichthyop.util.Constant;
  */
 public class TabulatedFoodGrowthAction extends AbstractAction {
 
-    private static final String BLOCK_KEY = "action.growth.phyto";
     private String temperatureField;
     private String foodField;
     private boolean foodLimited;
@@ -64,30 +64,6 @@ public class TabulatedFoodGrowthAction extends AbstractAction {
     private double[] temperatures;
     private double[] growthRates;
     private LengthStage lengthStage;
-
-    // AbstractAction normally obtains this binding from a separate .properties
-    // resource. Keep all parameter lookups in this file instead.
-    @Override
-    public String getBlockKey() {
-        return BLOCK_KEY;
-    }
-
-    @Override
-    public String getParameter(String key) {
-        return getSimulationManager().getParameterManager()
-                .getParameter(BlockType.ACTION, BLOCK_KEY, key);
-    }
-
-    @Override
-    public String[] getListParameter(String key) {
-        return getSimulationManager().getParameterManager()
-                .getListParameter(BlockType.ACTION, BLOCK_KEY, key);
-    }
-
-    @Override
-    public boolean isEnabled() {
-        return getSimulationManager().getActionManager().isEnabled(BLOCK_KEY);
-    }
 
     @Override
     public void loadParameters() throws Exception {
@@ -123,7 +99,7 @@ public class TabulatedFoodGrowthAction extends AbstractAction {
         }
         readGrowthCurve(curve.normalize());
 
-        lengthStage = new LengthStage(BlockType.ACTION, BLOCK_KEY);
+        lengthStage = new LengthStage(BlockType.ACTION, getBlockKey());
         lengthStage.init();
         getSimulationManager().getDataset().requireVariable(temperatureField, getClass());
         if (foodLimited) {
