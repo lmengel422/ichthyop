@@ -129,6 +129,11 @@ public class TabulatedFoodGrowthAction extends AbstractAction {
         double time = getSimulationManager().getTimeManager().getTime();
         double temperature = getSimulationManager().getDataset()
                 .get(temperatureField, particle.getGridCoordinates(), time).doubleValue();
+        // Missing temperature pauses this step, even when food is also missing.
+        // Do not fetch or validate food until a usable temperature is available.
+        if (!Double.isFinite(temperature)) {
+            return;
+        }
         double food = foodLimited ? getSimulationManager().getDataset()
                 .get(foodField, particle.getGridCoordinates(), time).doubleValue() : 0;
         try {
